@@ -211,6 +211,7 @@ import {
   planSidebarThreadDrop,
   reduceSidebarProjectScopeMenuState,
   resolveAdjacentThreadId,
+  resolveThreadJumpRowKey,
   resolveSidebarSweepKeys,
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
@@ -1566,11 +1567,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   const jumpLabelByKey = (() => {
     const mapping = new Map<string, string>();
-    for (const [index, rowKey] of orderedRowKeys.entries()) {
+    for (let index = 0; ; index++) {
       const jumpCommand = threadJumpCommandForIndex(index);
       if (!jumpCommand) break;
-      const label = shortcutLabelForCommand(keybindings, jumpCommand);
-      if (label) mapping.set(rowKey, label);
+      const rowKey = resolveThreadJumpRowKey(orderedRowKeys, sectionByThreadKey, index);
+      const label = rowKey ? shortcutLabelForCommand(keybindings, jumpCommand) : null;
+      // The last jump can land on a row an earlier jump labels; show the last jump's label.
+      if (rowKey && label) mapping.set(rowKey, label);
     }
     return mapping;
   })();
@@ -3179,7 +3182,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         return;
       }
       if (jumpIndex === null) return;
-      navigateToRowKey(orderedRowKeys[jumpIndex] ?? null);
+      navigateToRowKey(resolveThreadJumpRowKey(orderedRowKeys, sectionByThreadKey, jumpIndex));
     };
     const onCaptureKeyDown = (event: KeyboardEvent) => onWindowKeyDown(event, true);
     const onBubbleKeyDown = (event: KeyboardEvent) => onWindowKeyDown(event, false);
@@ -3197,6 +3200,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     orderedRowKeys,
     routeRowKey,
     routeThreadRef,
+    sectionByThreadKey,
     threadByKey,
   ]);
 

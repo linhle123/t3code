@@ -579,6 +579,9 @@ export function commandLabel(command: KeybindingCommand, resolve: MessageResolve
   const lateLabel = LATE_COMMAND_LABELS[command];
   if (lateLabel) return resolve(lateLabel);
   const raw = String(command);
+  if (raw === "thread.jump.9") {
+    return resolve(msg`Thread: Jump: Last unsettled`);
+  }
   if (raw.startsWith("thread.jump.")) {
     return resolve(msg`Thread: Jump: ${{ n: raw.slice("thread.jump.".length) }}`);
   }

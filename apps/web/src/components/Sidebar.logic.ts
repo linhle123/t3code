@@ -30,6 +30,7 @@ import {
   type EnvironmentId,
   type ResolvedKeybindingsConfig,
   type ScopedThreadRef,
+  THREAD_JUMP_KEYBINDING_COMMANDS,
 } from "@t3tools/contracts";
 import type { SidebarProjectSortOrder, SidebarThreadSortOrder } from "@t3tools/contracts/settings";
 import type { AsyncResult } from "effect/reactivity";
@@ -872,6 +873,27 @@ export function resolveAdjacentThreadId<T>(input: {
   }
 
   return currentIndex < threadIds.length - 1 ? (threadIds[currentIndex + 1] ?? null) : null;
+}
+
+/**
+ * Row a thread jump shortcut lands on. Like Chrome's last-tab shortcut, the final jump
+ * skips past the parked shelves (snoozed, settled) to the bottom of the live rows: the
+ * last working thread, else the last pinned or active thread, else the last draft.
+ */
+export function resolveThreadJumpRowKey(
+  orderedRowKeys: readonly string[],
+  sectionByThreadKey: ReadonlyMap<string, SidebarSection>,
+  jumpIndex: number,
+): string | null {
+  if (jumpIndex < THREAD_JUMP_KEYBINDING_COMMANDS.length - 1) {
+    return orderedRowKeys[jumpIndex] ?? null;
+  }
+  return (
+    orderedRowKeys.findLast((rowKey) => {
+      const section = sectionByThreadKey.get(rowKey);
+      return section !== "snoozed" && section !== "settled";
+    }) ?? null
+  );
 }
 
 /** What the window title says the open thread is doing, in the words its announcer uses. */

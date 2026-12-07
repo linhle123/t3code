@@ -28,6 +28,7 @@ import {
   type SidebarSection,
   resolveSidebarDropVerb,
   groupSidebarThreadsByProject,
+  resolveThreadJumpRowKey,
   withoutRemovedCheckout,
 } from "./Sidebar.logic";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -93,6 +94,52 @@ function makeLatestRun(overrides?: {
       overrides?.completedAt !== undefined ? overrides.completedAt : "2026-03-09T10:05:00.000Z",
   };
 }
+
+describe("resolveThreadJumpRowKey", () => {
+  const sectionByThreadKey = new Map<string, SidebarSection>([
+    ["pinned-1", "pinned"],
+    ["active-1", "active"],
+    ["active-2", "active"],
+    ["working-1", "working"],
+    ["working-2", "working"],
+    ["snoozed-1", "snoozed"],
+    ["settled-1", "settled"],
+    ["settled-2", "settled"],
+  ]);
+  const rows = [
+    "draft:a",
+    "pinned-1",
+    "active-1",
+    "active-2",
+    "working-1",
+    "working-2",
+    "snoozed-1",
+    "settled-1",
+    "settled-2",
+  ];
+
+  it("lands jumps 1 through 8 on the row at that position", () => {
+    expect(
+      rows.slice(0, 8).map((_, index) => resolveThreadJumpRowKey(rows, sectionByThreadKey, index)),
+    ).toEqual(rows.slice(0, 8));
+  });
+
+  it("lands the last jump on the bottom working thread, not the ninth row", () => {
+    expect(resolveThreadJumpRowKey(rows, sectionByThreadKey, 8)).toBe("working-2");
+  });
+
+  it("falls back to the last pinned or active thread when no working rows are listed", () => {
+    const collapsedShelf = rows.filter((key) => !key.startsWith("working-"));
+    expect(resolveThreadJumpRowKey(collapsedShelf, sectionByThreadKey, 8)).toBe("active-2");
+  });
+
+  it("falls back to the last draft, and to nothing when only parked rows remain", () => {
+    expect(
+      resolveThreadJumpRowKey(["draft:a", "draft:b", "settled-1"], sectionByThreadKey, 8),
+    ).toBe("draft:b");
+    expect(resolveThreadJumpRowKey(["snoozed-1", "settled-1"], sectionByThreadKey, 8)).toBeNull();
+  });
+});
 
 describe("withoutRemovedCheckout", () => {
   const worktree = { branch: "t3/task", worktreePath: "/worktrees/task" };
