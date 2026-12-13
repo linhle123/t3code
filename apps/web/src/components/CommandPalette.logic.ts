@@ -10,13 +10,13 @@ import {
   scoreSearchTerms,
   scoreThreadSearch,
   type SearchMatchHint,
-  type SearchRange,
   type ThreadSearchSubject,
 } from "@t3tools/shared/paletteSearch";
 import {
   filterSearchableThreads,
   threadSearchSubject,
 } from "@t3tools/client-runtime/state/thread-search";
+import type { ThreadSnoozeShell } from "@t3tools/client-runtime/state/thread-settled";
 import type { CommandPaletteLinkedThreads } from "../commandPaletteBus";
 import type { DraftId } from "../composerDraftStore";
 import {
@@ -474,7 +474,8 @@ export type BuildThreadActionItemsThread = Pick<
       | "settledOverride"
       | "pinnedAt"
     >
-  > & {
+  > &
+  Partial<ThreadSnoozeShell> & {
     updatedAt: string;
   };
 
@@ -566,16 +567,7 @@ function rankPaletteItem(
   normalizedQuery: string,
   now: number,
   options: { readonly typos: boolean },
-): {
-  readonly score: number;
-  readonly quality: number;
-  readonly groupQuality?: number;
-  readonly strong: boolean;
-  readonly ranges: ReadonlyArray<SearchRange>;
-  readonly explain?: () => SearchMatchHint | undefined;
-  readonly pickedAt?: number;
-  readonly pickedExactly?: boolean;
-} | null {
+) {
   const match = scorePaletteItem(item, normalizedQuery, now, options);
   // A row listed last in its group (a keybinding setting, the open thread)
   // does not decide where the group sits.
@@ -723,7 +715,10 @@ export function filterCommandPaletteGroups(
       if (exactItems.length + items.length >= limit) break;
       const wholeName = !item.secondary && phraseValues.size > 0 && isWholeNameMatch(match.quality);
       if (!wholeName && phraseValues.has(item.value)) continue;
-      const matchHint = match.ranges.length === 0 ? match.explain?.() : undefined;
+      const matchHint =
+        match.ranges.length === 0 && "explain" in match && typeof match.explain === "function"
+          ? match.explain()
+          : undefined;
       const result = matchHint ? { ...item, matchHint } : item;
       (wholeName ? exactItems : items).push(result);
     }

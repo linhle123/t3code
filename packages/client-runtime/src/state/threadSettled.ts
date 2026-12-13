@@ -155,15 +155,20 @@ export function canSnooze(
   return true;
 }
 
+/** Wake time in epoch ms while the snooze has not been woken early by a raised hand. */
+export function effectiveSnoozedUntilMs(shell: ThreadSnoozeShell): number | null {
+  if (shell.snoozedUntil == null) return null;
+  const wakeAtMs = Date.parse(shell.snoozedUntil);
+  if (!Number.isFinite(wakeAtMs)) return null;
+  return threadRaisedHandWhileSnoozed(shell) ? null : wakeAtMs;
+}
+
 export function effectiveSnoozed(
   shell: ThreadSnoozeShell,
   options: { readonly now: string },
 ): boolean {
-  if (shell.snoozedUntil == null) return false;
-  const wakeAtMs = Date.parse(shell.snoozedUntil);
-  if (Number.isNaN(wakeAtMs)) return false;
-  if (wakeAtMs <= Date.parse(options.now)) return false;
-  return !threadRaisedHandWhileSnoozed(shell);
+  const wakeAtMs = effectiveSnoozedUntilMs(shell);
+  return wakeAtMs !== null && wakeAtMs > Date.parse(options.now);
 }
 
 export function threadWokeAt(

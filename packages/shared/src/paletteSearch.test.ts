@@ -124,9 +124,8 @@ describe("scoreThreadSearch", () => {
   });
 
   it("orders equal matches by use even when both reach the use cap", () => {
-    const settledOld = thread("Verification rules: pre-merge fresh base", {
+    const activeOld = thread("Verification rules: pre-merge fresh base", {
       activityAt: NOW - 2 * DAY,
-      settled: true,
       opens: { openedAt: NOW - 2 * DAY, score: 4, picks: [] },
     });
     const pinnedBusy = thread("Merge queue", {
@@ -134,7 +133,7 @@ describe("scoreThreadSearch", () => {
       pinned: true,
       opens: { openedAt: NOW, score: 53, picks: [] },
     });
-    expect(rankTitles("merge", [settledOld, pinnedBusy])).toEqual([
+    expect(rankTitles("merge", [activeOld, pinnedBusy])).toEqual([
       "Merge queue",
       "Verification rules: pre-merge fresh base",
     ]);
@@ -648,11 +647,29 @@ describe("rankMessageMatches", () => {
         (match) => match.key,
       ),
     ).toEqual(["user-asked", "agent-chatty"]);
+
+    const lifecycleSubjects = new Map([
+      ["settled", thread("Old", { activityAt: NOW - DAY, settled: true })],
+      ["snoozed", thread("Later", { activityAt: NOW - DAY, snoozedUntil: NOW + DAY })],
+      ["active", thread("Now", { activityAt: NOW - DAY })],
+    ]);
+    expect(
+      rankMessageMatches(
+        [
+          { key: "settled", source: "user" as const, quality: 1, hits: 1 },
+          { key: "snoozed", source: "user" as const, quality: 1, hits: 1 },
+          { key: "active", source: "user" as const, quality: 1, hits: 1 },
+        ],
+        (match) => lifecycleSubjects.get(match.key),
+        "search",
+        NOW,
+      )[0]?.key,
+    ).toBe("active");
   });
 });
 
 describe("lifecycle, automated-thread demotion, and project path helpers", () => {
-  it("demotes untouched automated threads and breaks equal ties by pinned and settled state", () => {
+  it("demotes untouched automated threads and ranks active threads ahead of settled and snoozed ones", () => {
     expect(
       rankTitles("triage", [
         thread("Daily triage run", { activityAt: NOW, untouchedAutomated: true }),
@@ -661,6 +678,64 @@ describe("lifecycle, automated-thread demotion, and project path helpers", () =>
         thread("Triage pinned", { activityAt: NOW - 2 * DAY, pinned: true }),
       ]),
     ).toEqual(["Triage pinned", "Triage active", "Triage older settled", "Daily triage run"]);
+
+    // Heavy historical opens on settled or snoozed threads never bury an active thread on an equal match.
+    const heavyOpens = { openedAt: NOW - DAY, score: 170, picks: [] };
+    expect(
+      rankTitles("math", [
+        thread("Math heavily opened settled", {
+          activityAt: NOW - 2 * DAY,
+          settled: true,
+          opens: heavyOpens,
+        }),
+        thread("Math snoozed", {
+          activityAt: NOW - DAY,
+          snoozedUntil: NOW + DAY,
+          opens: heavyOpens,
+        }),
+        thread("Math expired snooze", {
+          activityAt: NOW - DAY,
+          snoozedUntil: NOW - 1,
+          opens: { openedAt: NOW - DAY, score: 2, picks: [] },
+        }),
+        thread("Math lab design", { activityAt: NOW }),
+        thread("Math pinned automated", {
+          activityAt: NOW - 10 * DAY,
+          untouchedAutomated: true,
+          pinned: true,
+        }),
+        thread("Math auto settled", {
+          activityAt: NOW,
+          untouchedAutomated: true,
+          settled: true,
+        }),
+      ]),
+    ).toEqual([
+      "Math expired snooze",
+      "Math lab design",
+      "Math pinned automated",
+      "Math snoozed",
+      "Math heavily opened settled",
+      "Math auto settled",
+    ]);
+
+    // Strictly stronger matches (exact title or explicit palette pick) still win when settled.
+    expect(
+      rankTitles("math", [
+        thread("Math lab design", { activityAt: NOW }),
+        thread("Math", { activityAt: NOW - 5 * DAY, settled: true }),
+      ]),
+    ).toEqual(["Math", "Math lab design"]);
+    expect(
+      rankTitles("math", [
+        thread("Math lab design", { activityAt: NOW }),
+        thread("Math notes", {
+          activityAt: NOW - 5 * DAY,
+          settled: true,
+          opens: { openedAt: NOW - DAY, score: 1, picks: [{ query: "math", at: NOW - DAY }] },
+        }),
+      ]),
+    ).toEqual(["Math notes", "Math lab design"]);
   });
 
   it("trims home directory prefixes from project search paths without leaking usernames or dropping middle folders", () => {

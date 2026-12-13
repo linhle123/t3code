@@ -23,6 +23,7 @@ import { threadSearchPullRequests } from "@t3tools/shared/threadPullRequests";
 
 import type { EnvironmentThreadShell } from "./models.ts";
 import { getThreadSortTimestamp } from "./threadSort.ts";
+import { effectiveSnoozedUntilMs, type ThreadSnoozeShell } from "./threadSettled.ts";
 
 // When this client last sent an open per thread, by its own clock: a server
 // timestamp would be off by any clock skew. Reopening the same active thread
@@ -305,7 +306,8 @@ export type ThreadSearchShell = Pick<
       | "branchPullRequest"
       | "issues"
     >
-  >;
+  > &
+  Partial<ThreadSnoozeShell>;
 
 /**
  * What the web and mobile palettes rank a thread shell by. Pass the
@@ -371,6 +373,14 @@ function buildThreadSearchSubject(
     thread.latestUserMessageAt !== null &&
     thread.latestUserAuthoredMessageAt === null &&
     opens === null;
+  const snoozedUntil =
+    thread.snoozedUntil != null
+      ? effectiveSnoozedUntilMs({
+          ...thread,
+          hasPendingApprovals: thread.hasPendingApprovals ?? false,
+          hasPendingUserInput: thread.hasPendingUserInput ?? false,
+        })
+      : null;
   return {
     id: thread.id,
     title: thread.title,
@@ -383,6 +393,7 @@ function buildThreadSearchSubject(
     opens,
     ...(untouchedAutomated ? { untouchedAutomated: true } : {}),
     ...(thread.settledOverride === "settled" ? { settled: true } : {}),
+    ...(snoozedUntil !== null ? { snoozedUntil } : {}),
     ...(thread.pinnedAt != null ? { pinned: true } : {}),
   };
 }

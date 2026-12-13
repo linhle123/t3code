@@ -340,4 +340,19 @@ it("marks untouched automated threads and settled/pinned flags in subjects", () 
       "Laptop",
     ).untouchedAutomated,
   ).toBeUndefined();
+
+  // Snooze wake times carry through unless the thread raised its hand to wake early.
+  const snoozeBase = {
+    ...base,
+    snoozedUntil: "2026-10-10T00:00:00.000Z",
+    snoozedAt: "2026-10-01T00:00:00.000Z",
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+  };
+  expect(threadSearchSubject(snoozeBase, "App", "Laptop").snoozedUntil).toBe(
+    Date.parse("2026-10-10T00:00:00.000Z"),
+  );
+  expect(
+    threadSearchSubject({ ...snoozeBase, hasPendingApprovals: true }, "App", "Laptop").snoozedUntil,
+  ).toBeUndefined();
 });

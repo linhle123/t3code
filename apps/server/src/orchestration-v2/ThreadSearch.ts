@@ -118,6 +118,7 @@ const ThreadOpensRow = Schema.Struct({
   hasAnyUserRoleMessage: Schema.Number,
   createdBy: Schema.NullOr(Schema.String),
   settledOverride: Schema.NullOr(Schema.String),
+  snoozedUntil: Schema.NullOr(Schema.String),
   pinnedAt: Schema.NullOr(Schema.String),
 });
 const decodeThreadOpens = Schema.decodeUnknownOption(
@@ -596,6 +597,7 @@ export const make = Effect.gen(function* () {
         ${hasAnyUserRoleMessage(sql)} AS "hasAnyUserRoleMessage",
         json_extract(threads.payload_json, '$.createdBy') AS "createdBy",
         json_extract(threads.payload_json, '$.settledOverride') AS "settledOverride",
+        json_extract(threads.payload_json, '$.snoozedUntil') AS "snoozedUntil",
         json_extract(threads.payload_json, '$.pinnedAt') AS "pinnedAt"
       FROM orchestration_v2_projection_threads AS threads
       WHERE threads.thread_id IN (SELECT value FROM json_each(${threadIds}))
@@ -778,6 +780,9 @@ export const make = Effect.gen(function* () {
               decodedOpens,
             ),
             settled: row.settledOverride === "settled",
+            ...(row.snoozedUntil !== null && Number.isFinite(Date.parse(row.snoozedUntil))
+              ? { snoozedUntil: Date.parse(row.snoozedUntil) }
+              : {}),
             pinned: row.pinnedAt !== null,
           },
         ];
@@ -886,6 +891,9 @@ export const make = Effect.gen(function* () {
             opens,
           ),
           settled: row.thread.settledOverride === "settled",
+          ...(row.thread.snoozedUntil != null
+            ? { snoozedUntil: DateTime.toEpochMillis(row.thread.snoozedUntil) }
+            : {}),
           pinned: row.thread.pinnedAt != null,
         };
       },

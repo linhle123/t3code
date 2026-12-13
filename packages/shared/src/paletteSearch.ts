@@ -1321,8 +1321,10 @@ export interface ThreadSearchSubject {
   readonly opens?: ThreadOpenStats | null;
   /** True for agent/system-created threads the user never opened or wrote in. */
   readonly untouchedAutomated?: boolean;
-  /** Active and pinned threads break ties ahead of settled ones. */
+  /** Active threads rank ahead of settled and snoozed ones on equal matches. */
   readonly settled?: boolean;
+  /** Effective snooze wake time, in epoch ms, while the thread stays snoozed. */
+  readonly snoozedUntil?: number | null;
   readonly pinned?: boolean;
 }
 
@@ -1332,6 +1334,23 @@ const USE_BOOST_LIMIT = 2.5;
 const UNTOUCHED_AUTOMATED_BOOST = 0.65;
 const PINNED_BOOST = 0.15;
 const SETTLED_PENALTY = 0.15;
+
+function isThreadSnoozed(thread: ThreadSearchSubject, now: number): boolean {
+  return (
+    thread.snoozedUntil != null &&
+    Number.isFinite(thread.snoozedUntil) &&
+    Number.isFinite(now) &&
+    now > 0 &&
+    thread.snoozedUntil > now
+  );
+}
+
+/** Active (0) ahead of settled or snoozed (-1) ahead of untouched automated (-2). */
+function threadStanding(thread: ThreadSearchSubject, now: number): number {
+  if (thread.untouchedAutomated === true && thread.pinned !== true) return -2;
+  if (thread.settled === true || isThreadSnoozed(thread, now)) return -1;
+  return 0;
+}
 
 /**
  * How much use lifts a thread: 1 for a stale, never-opened thread, about 2 for
@@ -1344,15 +1363,16 @@ function threadUsageBoost(thread: ThreadSearchSubject, now: number): number {
 
 /** Use before the cap: it orders threads whose capped scores tie. */
 function threadUse(thread: ThreadSearchSubject, now: number): number {
-  if (thread.untouchedAutomated === true) {
+  if (thread.untouchedAutomated === true && thread.pinned !== true) {
     return UNTOUCHED_AUTOMATED_BOOST;
   }
   const recency = thread.activityAt === null ? 0 : decay(now - thread.activityAt);
   const opens = thread.opens
     ? thread.opens.score * decay(now - (thread.opens.scoredAt ?? thread.opens.openedAt))
     : 0;
+  const tuckedAway = thread.settled === true || isThreadSnoozed(thread, now);
   const lifecycle =
-    (thread.pinned === true ? PINNED_BOOST : 0) - (thread.settled === true ? SETTLED_PENALTY : 0);
+    (thread.pinned === true ? PINNED_BOOST : 0) - (tuckedAway ? SETTLED_PENALTY : 0);
   return 1 + recency + 0.5 * Math.log2(1 + opens) + lifecycle;
 }
 
@@ -1524,6 +1544,8 @@ export interface ThreadSearchMatch {
   readonly groupQuality: number;
   /** Linked to the pull request or issue the query names; see `rankSearchGroups`. */
   readonly linked?: boolean;
+  /** Active (0) ahead of settled or snoozed (-1) ahead of untouched automated (-2). */
+  readonly standing: number;
   /** Use past the cap; breaks ties between equal scores. */
   readonly use: number;
 }
@@ -1716,6 +1738,7 @@ export function scoreThreadSearch(
   const use = threadUse(thread, now);
   return {
     score: match.quality * Math.min(USE_BOOST_LIMIT, use),
+    standing: threadStanding(thread, now),
     use,
     quality: match.quality,
     wholeWords: match.wholeWords,
@@ -1832,6 +1855,7 @@ export function rankSearchGroups<
     readonly pickedExactly?: boolean;
     readonly groupQuality?: number;
     readonly wholeWords?: boolean;
+    readonly standing?: number;
     readonly use?: number;
     readonly linked?: boolean;
   },
@@ -1872,6 +1896,7 @@ export function rankSearchGroups<
           matchClass(right.match.quality) - matchClass(left.match.quality) ||
           (right.match.pickedAt ?? 0) - (left.match.pickedAt ?? 0) ||
           wholeWord(right.match) - wholeWord(left.match) ||
+          (right.match.standing ?? 0) - (left.match.standing ?? 0) ||
           right.match.score - left.match.score ||
           (right.match.use ?? 0) - (left.match.use ?? 0),
       );
